@@ -12,7 +12,13 @@ EditorBuildSettings:
     path: Assets/Scenes/Track1_Corniche.unity
     guid: 783e584994f15c141b94caea3f8e0596
   - enabled: 1
+    path: Assets/Scenes/Track3_BarrageMedium.unity
+    guid: 87f22ccf4f1b5e3830f0f51b1dd07df4
+  - enabled: 1
     path: Assets/Scenes/Track2_NightCorniche.unity
     guid: dba6764e9189c2841a793c61ce6db59e
+  - enabled: 1
+    path: Assets/Scenes/Track4_SkywayExtreme.unity
+    guid: 846f282e0d558c2027e8a04a36125fd0
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

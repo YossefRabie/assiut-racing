@@ -29,6 +29,12 @@ public class ChaseCamera : MonoBehaviour
         if (!ActiveCameras.Contains(this)) ActiveCameras.Add(this);
     }
 
+    public void SetViewportRect(Rect rect)
+    {
+        if (cam == null) cam = GetComponent<Camera>();
+        if (cam != null) cam.rect = rect;
+    }
+
     void OnDestroy()
     {
         ActiveCameras.Remove(this);
@@ -70,7 +76,7 @@ public class ChaseCamera : MonoBehaviour
         if (targetCar == null) targetCar = target.GetComponent<CarController>();
 
         bool boosting = targetCar != null && targetCar.IsTurboActive;
-        float speedRatio = targetCar != null ? Mathf.Clamp01(targetCar.SpeedKmh / 140f) : 0f;
+        float speedRatio = targetCar != null ? Mathf.Clamp01(targetCar.SpeedKmh / 180f) : 0f;
 
         // Dynamic FOV kick and subtle pullback deliver strong speed sensation on Nitro.
         if (cam != null)

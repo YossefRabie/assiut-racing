@@ -1,23 +1,31 @@
 # Assiut Corniche Rush
 
-Two-player split-screen Unity racing game (Computer Animation Project 2).
-Assiut / Nile Corniche identity, English UI, two tracks, six-car garage,
-checkpoints + respawn, power-ups (nitro / shield / oil / jump pad), SFX/VFX.
+1-to-4-player local split-screen Unity racing game (Computer Animation Project 2).
+Assiut / Nile Corniche identity, English UI, four tracks (Easy / Medium / Hard / Extreme),
+six-car garage, checkpoints + respawn, power-ups (nitro / shield / oil / jump pad),
+live mini-map, SFX/VFX, and realistic-but-playable car physics (per-car mass, center of
+mass, wheelbase and tire grip; surface grip varies by track).
 
 ## Unity version
 
 - **Unity 6000.6.4f1** (Unity 6.6) - use this exact version.
 - Open with Unity Hub: Add project from disk, select this folder, open.
 - First open regenerates `Library/` - this takes a while, that is normal.
-- Scenes: `Assets/Scenes/MainMenu.unity`, `Track1_Corniche.unity`,
-  `Track2_NightCorniche.unity` (already in Build Settings in this order).
+- Scenes (already in Build Settings in this order): `Assets/Scenes/MainMenu.unity`,
+  `Track1_Corniche.unity` (Easy — Nile Corniche Dusk, SkyRoads 1-1),
+  `Track3_BarrageMedium.unity` (Medium — Assiut Barrage Circuit),
+  `Track2_NightCorniche.unity` (Hard — Assiut Night Overpass, SkyRoads 10-3),
+  `Track4_SkywayExtreme.unity` (Extreme — Nile Skyway Gauntlet).
 
 ## Controls
 
-- Player 1: W/A/S/D drive, Left Shift nitro, Space handbrake
-- Player 2: Arrow keys drive, Right Shift nitro, Right Control handbrake
-- Garage: A/D or arrows browse, Enter confirm (Player 1 then Player 2), Esc back
-- Esc pause, any key/click skips the intro cinematic
+- Player 1: W/A/S/D drive, Left Shift nitro, Space handbrake, R respawn
+- Player 2: Arrow keys drive, Right Shift nitro, Right Control handbrake, Backspace respawn
+- Player 3: I/J/K/L drive, U nitro, H handbrake, O respawn
+- Player 4: Numpad 8/4/5/6 drive, Numpad 7 nitro, Numpad 0 handbrake, Numpad 9 respawn
+- Gamepads 1-4: RT/LT gas/brake, Left Stick steer, B (or RB) nitro, A (or LB) drift, Y respawn
+- Garage: A/D or arrows browse, Enter confirm (player by player), Esc back
+- Esc or P pause, any key/click skips the intro cinematic
 
 ## Team workflow (read before editing)
 

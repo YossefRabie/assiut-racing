@@ -1,13 +1,15 @@
+using System.Collections;
+using System.Text;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Controls Main Menu, 3D Car Selection (P1 -> P2), Track Selection, and How to Play.
+// Controls Main Menu, Player Count (1-4P), 3D Car Selection (P1 -> PN), Track Selection, and How to Play.
 // All menus use English UI typography with Assiut Corniche Rush branding.
 public class MenuManager : MonoBehaviour
 {
-    public enum MenuScreen { Main, CarSelectP1, CarSelectP2, TrackSelect, HowToPlay }
+    public enum MenuScreen { Main, CarSelect, TrackSelect, HowToPlay }
 
     [Header("Panels")]
     public GameObject mainPanel;
@@ -44,6 +46,8 @@ public class MenuManager : MonoBehaviour
     public Text confirmButtonText;
     public Sprite p1AccentSprite;
     public Sprite p2AccentSprite;
+    public Sprite p3AccentSprite;
+    public Sprite p4AccentSprite;
 
     [Header("Track Select Matchup")]
     public Text matchupSummaryText;
@@ -56,6 +60,7 @@ public class MenuManager : MonoBehaviour
     public IntroCinematic introCinematic;
 
     MenuScreen currentScreen = MenuScreen.Main;
+    int selectingPlayer = 1;
     int browseIndex;
     Transform menuCamera;
     Camera mainCamComp;
@@ -68,7 +73,17 @@ public class MenuManager : MonoBehaviour
     CanvasGroup mainCanvasGroup;
     Coroutine menuFadeRoutine;
 
+    // Dynamically placed player count bar references on the Main Menu.
+    readonly Button[] playerCountButtons = new Button[VehicleSelection.MaxPlayers];
+    readonly Image[] playerCountButtonBgs = new Image[VehicleSelection.MaxPlayers];
+    readonly Text[] playerCountButtonLabels = new Text[VehicleSelection.MaxPlayers];
+    Text mainSectionBadgeText;
+    Text mainControlsHintText;
+    Sprite darkButtonSprite;
+    bool padStickReady = true;
+
     public MenuScreen CurrentScreen => currentScreen;
+    public int SelectingPlayer => selectingPlayer;
     public int BrowseIndex => browseIndex;
 
     void Start()
@@ -112,7 +127,7 @@ public class MenuManager : MonoBehaviour
         menuFadeRoutine = StartCoroutine(FadeInStartMenu(skipped ? 0.18f : 0.60f, skipped ? -20f : -64f));
     }
 
-    System.Collections.IEnumerator FadeInStartMenu(float duration, float startOffsetX)
+    IEnumerator FadeInStartMenu(float duration, float startOffsetX)
     {
         RectTransform rt = mainPanel.GetComponent<RectTransform>();
         float t = 0f;
@@ -131,7 +146,7 @@ public class MenuManager : MonoBehaviour
     }
 
     // Title-screen layout: full-screen Corniche backdrop, big logo top-left,
-    // menu stack lower-left. No parked hero cars beside a panel.
+    // 1-4 player selector + menu stack lower-left.
     void BuildTitleScreenLayout()
     {
         if (mainPanel == null) return;
@@ -160,7 +175,6 @@ public class MenuManager : MonoBehaviour
         }
         washImg.raycastTarget = false;
 
-        // The old card panel disappears; its children move to the full screen.
         Image cardImg = card.GetComponent<Image>();
         if (cardImg != null) { cardImg.color = new Color(0f, 0f, 0f, 0f); cardImg.raycastTarget = false; }
 
@@ -169,11 +183,162 @@ public class MenuManager : MonoBehaviour
         Place(card, "PlayRaceBtn",  new Vector2(0f, 0f), new Vector2(92f, 356f),  new Vector2(520f, 76f),  new Vector2(0f, 0.5f));
         Place(card, "HowToPlayBtn", new Vector2(0f, 0f), new Vector2(92f, 262f),  new Vector2(520f, 66f),  new Vector2(0f, 0.5f));
         Place(card, "QuitBtn",      new Vector2(0f, 0f), new Vector2(92f, 178f),  new Vector2(520f, 60f),  new Vector2(0f, 0.5f));
-        Place(card, "ControlsHint", new Vector2(0f, 0f), new Vector2(92f, 64f),   new Vector2(860f, 30f),  new Vector2(0f, 0.5f));
+        Place(card, "ControlsHint", new Vector2(0f, 0f), new Vector2(92f, 64f),   new Vector2(1100f, 32f), new Vector2(0f, 0.5f));
 
-        // Left-align the badge and footer hint with the logo/buttons.
         AlignLeft(card, "SectionBadge");
         AlignLeft(card, "ControlsHint");
+
+        Transform badgeT = mainPanel.transform.Find("SectionBadge");
+        if (badgeT != null) mainSectionBadgeText = badgeT.GetComponent<Text>();
+        Transform hintT = mainPanel.transform.Find("ControlsHint");
+        if (hintT != null) mainControlsHintText = hintT.GetComponent<Text>();
+
+        BuildPlayerCountSelector();
+        RefreshMainMenuPlayerInfo();
+    }
+
+    void BuildPlayerCountSelector()
+    {
+        Transform howToBtn = mainPanel.transform.Find("HowToPlayBtn");
+        Transform playBtn = mainPanel.transform.Find("PlayRaceBtn");
+        Font uiFont = null;
+        if (playBtn != null)
+        {
+            Transform lbl = playBtn.Find("Label");
+            if (lbl != null)
+            {
+                Text t = lbl.GetComponent<Text>();
+                if (t != null) uiFont = t.font;
+            }
+        }
+        if (howToBtn != null)
+        {
+            Image img = howToBtn.GetComponent<Image>();
+            if (img != null) darkButtonSprite = img.sprite;
+        }
+        if (uiFont == null) uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+        GameObject bar = new GameObject("PlayerCountBar", typeof(RectTransform));
+        bar.transform.SetParent(mainPanel.transform, false);
+        RectTransform barRt = bar.GetComponent<RectTransform>();
+        barRt.anchorMin = new Vector2(0f, 0f);
+        barRt.anchorMax = new Vector2(0f, 0f);
+        barRt.pivot = new Vector2(0f, 0.5f);
+        barRt.anchoredPosition = new Vector2(92f, 446f);
+        barRt.sizeDelta = new Vector2(520f, 52f);
+
+        GameObject labelGo = new GameObject("PlayersLabel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text), typeof(Shadow));
+        labelGo.transform.SetParent(bar.transform, false);
+        RectTransform lblRt = labelGo.GetComponent<RectTransform>();
+        lblRt.anchorMin = new Vector2(0f, 0.5f);
+        lblRt.anchorMax = new Vector2(0f, 0.5f);
+        lblRt.pivot = new Vector2(0f, 0.5f);
+        lblRt.anchoredPosition = Vector2.zero;
+        lblRt.sizeDelta = new Vector2(126f, 44f);
+        Text lblTxt = labelGo.GetComponent<Text>();
+        lblTxt.font = uiFont;
+        lblTxt.fontSize = 19;
+        lblTxt.alignment = TextAnchor.MiddleLeft;
+        lblTxt.color = new Color(0.84f, 0.90f, 0.96f);
+        lblTxt.text = "PLAYERS";
+        Shadow lblShadow = labelGo.GetComponent<Shadow>();
+        lblShadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+        lblShadow.effectDistance = new Vector2(1.5f, -1.5f);
+
+        float startX = 132f;
+        float btnW = 90f;
+        float gap = 9f;
+
+        for (int i = 0; i < VehicleSelection.MaxPlayers; i++)
+        {
+            int count = i + 1;
+            GameObject btnGo = new GameObject("PlayerCountBtn_" + count, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+            btnGo.transform.SetParent(bar.transform, false);
+            RectTransform brt = btnGo.GetComponent<RectTransform>();
+            brt.anchorMin = new Vector2(0f, 0.5f);
+            brt.anchorMax = new Vector2(0f, 0.5f);
+            brt.pivot = new Vector2(0f, 0.5f);
+            brt.anchoredPosition = new Vector2(startX + i * (btnW + gap), 0f);
+            brt.sizeDelta = new Vector2(btnW, 46f);
+
+            Image img = btnGo.GetComponent<Image>();
+            img.sprite = darkButtonSprite;
+            img.type = Image.Type.Simple;
+
+            Button btn = btnGo.GetComponent<Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(() => SelectPlayerCount(count));
+
+            GameObject txtGo = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            txtGo.transform.SetParent(btnGo.transform, false);
+            RectTransform trt = txtGo.GetComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = Vector2.zero;
+            trt.offsetMax = Vector2.zero;
+            Text txt = txtGo.GetComponent<Text>();
+            txt.font = uiFont;
+            txt.fontSize = 20;
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.text = count + "P";
+
+            playerCountButtons[i] = btn;
+            playerCountButtonBgs[i] = img;
+            playerCountButtonLabels[i] = txt;
+        }
+    }
+
+    public void SelectPlayerCount(int count)
+    {
+        PlayClick();
+        VehicleSelection.PlayerCount = count;
+        RefreshMainMenuPlayerInfo();
+    }
+
+    void RefreshMainMenuPlayerInfo()
+    {
+        int count = VehicleSelection.PlayerCount;
+        for (int i = 0; i < VehicleSelection.MaxPlayers; i++)
+        {
+            bool selected = (i + 1) == count;
+            if (playerCountButtonBgs[i] != null)
+            {
+                playerCountButtonBgs[i].sprite = selected && p1AccentSprite != null ? p1AccentSprite : darkButtonSprite;
+                playerCountButtonBgs[i].color = selected ? Color.white : new Color(0.75f, 0.80f, 0.88f, 0.92f);
+            }
+            if (playerCountButtonLabels[i] != null)
+            {
+                playerCountButtonLabels[i].color = selected
+                    ? new Color(0.03f, 0.04f, 0.06f)
+                    : new Color(0.88f, 0.93f, 0.98f);
+            }
+        }
+
+        if (mainSectionBadgeText != null)
+        {
+            mainSectionBadgeText.text = count == 1
+                ? "ASSIUT CORNICHE  //  1-PLAYER SOLO TIME TRIAL"
+                : "ASSIUT CORNICHE  //  " + count + "-PLAYER SPLIT-SCREEN SHOWDOWN";
+        }
+
+        if (mainControlsHintText != null)
+        {
+            switch (count)
+            {
+                case 1:
+                    mainControlsHintText.text = "6 STREET MACHINES  •  P1: WASD + L-SHIFT + SPACE + R  OR  GAMEPAD 1";
+                    break;
+                case 2:
+                    mainControlsHintText.text = "P1: WASD + L-SHIFT  •  P2: ARROWS + R-SHIFT  •  OR GAMEPADS 1-2";
+                    break;
+                case 3:
+                    mainControlsHintText.text = "P1: WASD  •  P2: ARROWS  •  P3: IJKL + U/H/O  •  GAMEPADS 1-3";
+                    break;
+                default:
+                    mainControlsHintText.text = "P1: WASD  •  P2: ARROWS  •  P3: IJKL  •  P4: NUM 8456  •  GAMEPADS 1-4";
+                    break;
+            }
+        }
     }
 
     void Place(Transform card, string childName, Vector2 anchor, Vector2 pos, Vector2 size, Vector2 pivot)
@@ -187,7 +352,6 @@ public class MenuManager : MonoBehaviour
         rt.pivot = pivot;
         rt.anchoredPosition = pos;
         rt.sizeDelta = size;
-        // Keep button labels filling their button after resizing.
         Transform label = child.Find("Label");
         if (label != null)
         {
@@ -212,17 +376,13 @@ public class MenuManager : MonoBehaviour
         if (introCinematic != null && introCinematic.IsPlaying)
             return;
 
-        // Slowly rotate the active garage vehicle inside the 3D showroom.
-        if ((currentScreen == MenuScreen.CarSelectP1 || currentScreen == MenuScreen.CarSelectP2) && previewPivot != null)
+        if (currentScreen == MenuScreen.CarSelect && previewPivot != null)
             previewPivot.Rotate(0f, turntableSpeed * Time.deltaTime, 0f, Space.World);
 
-        // Smoothly animate stat bars whenever browsing cars.
         if (speedBarFill != null) speedBarFill.fillAmount = Mathf.Lerp(speedBarFill.fillAmount, targetSpeedFill, Time.unscaledDeltaTime * 10f);
         if (accelBarFill != null) accelBarFill.fillAmount = Mathf.Lerp(accelBarFill.fillAmount, targetAccelFill, Time.unscaledDeltaTime * 10f);
         if (handlingBarFill != null) handlingBarFill.fillAmount = Mathf.Lerp(handlingBarFill.fillAmount, targetHandlingFill, Time.unscaledDeltaTime * 10f);
 
-        // Slow cinematic drift across the Corniche behind the title screen;
-        // smooth close-up hero framing in the 3D garage.
         if (menuCamera != null && currentScreen == MenuScreen.Main)
         {
             float t = Time.time * 0.07f;
@@ -230,7 +390,7 @@ public class MenuManager : MonoBehaviour
             menuCamera.rotation = menuCameraBaseRot * Quaternion.Euler(0f, Mathf.Sin(t) * 2.2f, 0f);
             if (mainCamComp != null) mainCamComp.fieldOfView = Mathf.Lerp(mainCamComp.fieldOfView, menuCameraBaseFov, Time.unscaledDeltaTime * 7f);
         }
-        else if (menuCamera != null && (currentScreen == MenuScreen.CarSelectP1 || currentScreen == MenuScreen.CarSelectP2) && previewPivot != null)
+        else if (menuCamera != null && currentScreen == MenuScreen.CarSelect && previewPivot != null)
         {
             Vector3 targetPos = previewPivot.position + garageCameraOffset;
             Quaternion targetRot = Quaternion.LookRotation((previewPivot.position + garageLookOffset) - targetPos, Vector3.up);
@@ -246,35 +406,77 @@ public class MenuManager : MonoBehaviour
             if (mainCamComp != null) mainCamComp.fieldOfView = menuCameraBaseFov;
         }
 
-        HandleKeyboardShortcuts();
+        HandleMenuInput();
     }
 
-    void HandleKeyboardShortcuts()
+    void HandleMenuInput()
     {
         Keyboard kb = Keyboard.current;
-        if (kb == null) return;
-
-        if (currentScreen == MenuScreen.CarSelectP1 || currentScreen == MenuScreen.CarSelectP2)
+        if (currentScreen == MenuScreen.Main && kb != null)
         {
-            if (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame)
-                NextCar();
-            else if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame)
-                PrevCar();
-            else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
-                ConfirmCar();
-            else if (kb.escapeKey.wasPressedThisFrame)
-                BackFromCarSelect();
+            if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) SelectPlayerCount(1);
+            else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) SelectPlayerCount(2);
+            else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) SelectPlayerCount(3);
+            else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) SelectPlayerCount(4);
+            return;
+        }
+
+        if (currentScreen == MenuScreen.CarSelect)
+        {
+            if (kb != null)
+            {
+                if (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.lKey.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame)
+                    NextCar();
+                else if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame || kb.jKey.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame)
+                    PrevCar();
+                else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
+                    ConfirmCar();
+                else if (kb.escapeKey.wasPressedThisFrame)
+                    BackFromCarSelect();
+            }
+
+            Gamepad activePad = GetMenuGamepadForPlayer(selectingPlayer);
+            if (activePad != null)
+            {
+                float stickX = activePad.leftStick.x.ReadValue();
+                if (activePad.dpad.right.wasPressedThisFrame || (padStickReady && stickX > 0.6f))
+                {
+                    padStickReady = false;
+                    NextCar();
+                }
+                else if (activePad.dpad.left.wasPressedThisFrame || (padStickReady && stickX < -0.6f))
+                {
+                    padStickReady = false;
+                    PrevCar();
+                }
+                else if (Mathf.Abs(stickX) < 0.25f)
+                {
+                    padStickReady = true;
+                }
+
+                if (activePad.buttonSouth.wasPressedThisFrame)
+                    ConfirmCar();
+                else if (activePad.buttonEast.wasPressedThisFrame)
+                    BackFromCarSelect();
+            }
         }
         else if (currentScreen == MenuScreen.TrackSelect)
         {
-            if (kb.escapeKey.wasPressedThisFrame)
-                ShowP2CarSelect();
+            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+                ShowCarSelectForPlayer(VehicleSelection.PlayerCount);
         }
         else if (currentScreen == MenuScreen.HowToPlay)
         {
-            if (kb.escapeKey.wasPressedThisFrame)
+            if (kb != null && kb.escapeKey.wasPressedThisFrame)
                 ShowMainPanel();
         }
+    }
+
+    Gamepad GetMenuGamepadForPlayer(int playerNumber)
+    {
+        if (Gamepad.all.Count == 0) return null;
+        int idx = playerNumber - 1;
+        return idx >= 0 && idx < Gamepad.all.Count ? Gamepad.all[idx] : Gamepad.current;
     }
 
     public void ShowMainPanel() => ShowMainPanel(true);
@@ -285,31 +487,27 @@ public class MenuManager : MonoBehaviour
         currentScreen = MenuScreen.Main;
         SetActivePanels(true, false, false, false);
         SetStageMode(false);
+        RefreshMainMenuPlayerInfo();
     }
 
-    // Main Menu "PLAY" starts the NFS/Blur style P1 -> P2 -> Track Select flow.
+    // Main Menu "PLAY" starts the P1 -> ... -> P(N) -> Track Select flow.
     public void StartCarSelectionFlow()
     {
-        ShowP1CarSelect();
+        ShowCarSelectForPlayer(1);
     }
 
-    public void ShowP1CarSelect()
-    {
-        PlayClick();
-        currentScreen = MenuScreen.CarSelectP1;
-        SetActivePanels(false, true, false, false);
-        SetStageMode(true);
-        browseIndex = VehicleSelection.ClampIndex(VehicleSelection.P1Index, RosterCount());
-        RefreshCarSelectUI();
-    }
+    public void ShowP1CarSelect() => ShowCarSelectForPlayer(1);
+    public void ShowP2CarSelect() => ShowCarSelectForPlayer(2);
+    public void BackFromTrackSelect() => ShowCarSelectForPlayer(VehicleSelection.PlayerCount);
 
-    public void ShowP2CarSelect()
+    public void ShowCarSelectForPlayer(int playerNumber)
     {
         PlayClick();
-        currentScreen = MenuScreen.CarSelectP2;
+        selectingPlayer = Mathf.Clamp(playerNumber, 1, VehicleSelection.PlayerCount);
+        currentScreen = MenuScreen.CarSelect;
         SetActivePanels(false, true, false, false);
         SetStageMode(true);
-        browseIndex = VehicleSelection.ClampIndex(VehicleSelection.P2Index, RosterCount());
+        browseIndex = VehicleSelection.ClampIndex(VehicleSelection.GetIndexForPlayer(selectingPlayer), RosterCount());
         RefreshCarSelectUI();
     }
 
@@ -356,22 +554,19 @@ public class MenuManager : MonoBehaviour
     public void ConfirmCar()
     {
         PlayConfirm();
-        if (currentScreen == MenuScreen.CarSelectP1)
-        {
-            VehicleSelection.P1Index = VehicleSelection.ClampIndex(browseIndex, RosterCount());
-            ShowP2CarSelect();
-        }
-        else if (currentScreen == MenuScreen.CarSelectP2)
-        {
-            VehicleSelection.P2Index = VehicleSelection.ClampIndex(browseIndex, RosterCount());
+        VehicleSelection.SetIndexForPlayer(selectingPlayer, browseIndex, RosterCount());
+        if (selectingPlayer < VehicleSelection.PlayerCount)
+            ShowCarSelectForPlayer(selectingPlayer + 1);
+        else
             ShowTrackSelect();
-        }
     }
 
     public void BackFromCarSelect()
     {
-        if (currentScreen == MenuScreen.CarSelectP2) ShowP1CarSelect();
-        else ShowMainPanel();
+        if (selectingPlayer > 1)
+            ShowCarSelectForPlayer(selectingPlayer - 1);
+        else
+            ShowMainPanel();
     }
 
     public void StartTrack1()
@@ -386,6 +581,20 @@ public class MenuManager : MonoBehaviour
         PlayConfirm();
         Time.timeScale = 1f;
         SceneManager.LoadScene("Track2_NightCorniche");
+    }
+
+    public void StartTrack3()
+    {
+        PlayConfirm();
+        Time.timeScale = 1f;
+        SceneManager.LoadScene("Track3_BarrageMedium");
+    }
+
+    public void StartTrack4()
+    {
+        PlayConfirm();
+        Time.timeScale = 1f;
+        SceneManager.LoadScene("Track4_SkywayExtreme");
     }
 
     public void QuitGame()
@@ -408,7 +617,6 @@ public class MenuManager : MonoBehaviour
 
     void SetStageMode(bool showroom)
     {
-        // Parked hero cars stay hidden: title screen is the Corniche itself.
         if (mainHeroGroup != null) mainHeroGroup.SetActive(false);
         if (carSelectStage != null) carSelectStage.SetActive(showroom);
         if (showroom && previewPivot != null)
@@ -418,38 +626,57 @@ public class MenuManager : MonoBehaviour
     void RefreshCarSelectUI()
     {
         int count = RosterCount();
-        bool isP1 = currentScreen == MenuScreen.CarSelectP1;
-        Color accent = isP1 ? new Color(1.0f, 0.78f, 0.08f) : new Color(0.0f, 0.90f, 1.0f);
+        int totalPlayers = VehicleSelection.PlayerCount;
+        bool isLastPlayer = selectingPlayer >= totalPlayers;
+        Color accent = VehicleSelection.GetPlayerColor(selectingPlayer);
 
         if (carSelectHeaderText != null)
-            carSelectHeaderText.text = isP1 ? "PLAYER 1  //  SELECT YOUR RIDE" : "PLAYER 2  //  SELECT YOUR RIDE";
+            carSelectHeaderText.text = "PLAYER " + selectingPlayer + "  //  SELECT YOUR RIDE";
         if (carSelectBadgeText != null)
         {
-            carSelectBadgeText.text = isP1 ? "P1" : "P2";
+            carSelectBadgeText.text = "P" + selectingPlayer;
             carSelectBadgeText.color = new Color(0.04f, 0.05f, 0.08f);
         }
         if (carSelectBadgeBg != null) carSelectBadgeBg.color = accent;
         if (carSelectAccentLine != null) carSelectAccentLine.color = accent;
+
         if (confirmButtonBg != null)
-            confirmButtonBg.sprite = isP1 ? (p1AccentSprite != null ? p1AccentSprite : confirmButtonBg.sprite)
-                                          : (p2AccentSprite != null ? p2AccentSprite : confirmButtonBg.sprite);
+        {
+            Sprite targetSprite = GetAccentSpriteForPlayer(selectingPlayer);
+            if (targetSprite != null) confirmButtonBg.sprite = targetSprite;
+        }
         if (confirmButtonText != null)
         {
-            confirmButtonText.text = isP1 ? "CONFIRM P1  >" : "SELECT TRACK  >";
-            confirmButtonText.color = isP1 ? new Color(0.03f, 0.04f, 0.06f) : new Color(0.92f, 0.99f, 1.0f);
+            confirmButtonText.text = isLastPlayer ? "SELECT TRACK  >" : "CONFIRM P" + selectingPlayer + "  >";
+            confirmButtonText.color = selectingPlayer == 1
+                ? new Color(0.03f, 0.04f, 0.06f)
+                : new Color(0.92f, 0.99f, 1.0f);
         }
 
         if (carSelectHintText != null)
-            carSelectHintText.text = isP1
-                ? "A / D  OR  LEFT / RIGHT  BROWSE     •     ENTER  CONFIRM P1     •     ESC  BACK"
-                : "A / D  OR  LEFT / RIGHT  BROWSE     •     ENTER  CONFIRM P2     •     ESC  P1 GARAGE";
+        {
+            string backLabel = selectingPlayer > 1 ? "P" + (selectingPlayer - 1) + " GARAGE" : "BACK";
+            carSelectHintText.text = "A / D OR ARROWS BROWSE   •   ENTER CONFIRM P" + selectingPlayer + "   •   ESC " + backLabel;
+        }
 
         if (carSelectOpponentText != null)
         {
-            if (isP1)
-                carSelectOpponentText.text = "CONTROLS: W A S D + LEFT SHIFT (NITRO)";
+            if (selectingPlayer == 1)
+            {
+                carSelectOpponentText.text = "CONTROLS: " + VehicleSelection.GetControlsSummary(1);
+            }
             else
-                carSelectOpponentText.text = "P1 LOCKED: " + GetVehicleName(VehicleSelection.P1Index) + "   •   P2: ARROWS + RIGHT SHIFT";
+            {
+                StringBuilder sb = new StringBuilder("LOCKED: ");
+                for (int p = 1; p < selectingPlayer; p++)
+                {
+                    if (p > 1) sb.Append("  |  ");
+                    sb.Append("P").Append(p).Append(" ").Append(GetVehicleName(VehicleSelection.GetIndexForPlayer(p)));
+                }
+                sb.Append("   •   P").Append(selectingPlayer).Append(": ");
+                sb.Append(VehicleSelection.GetControlsSummary(selectingPlayer));
+                carSelectOpponentText.text = sb.ToString();
+            }
         }
 
         if (previewModels != null)
@@ -475,13 +702,29 @@ public class MenuManager : MonoBehaviour
         }
     }
 
+    Sprite GetAccentSpriteForPlayer(int playerNumber)
+    {
+        switch (playerNumber)
+        {
+            case 1:  return p1AccentSprite;
+            case 2:  return p2AccentSprite != null ? p2AccentSprite : p1AccentSprite;
+            case 3:  return p3AccentSprite != null ? p3AccentSprite : (p2AccentSprite != null ? p2AccentSprite : p1AccentSprite);
+            default: return p4AccentSprite != null ? p4AccentSprite : (p2AccentSprite != null ? p2AccentSprite : p1AccentSprite);
+        }
+    }
+
     void UpdateMatchupText()
     {
         if (matchupSummaryText == null) return;
-        matchupSummaryText.text =
-            "P1: " + GetVehicleName(VehicleSelection.P1Index) +
-            "     VS     " +
-            "P2: " + GetVehicleName(VehicleSelection.P2Index);
+        int totalPlayers = VehicleSelection.PlayerCount;
+        StringBuilder sb = new StringBuilder();
+        for (int p = 1; p <= totalPlayers; p++)
+        {
+            if (p > 1) sb.Append(totalPlayers <= 2 ? "     VS     " : "   •   ");
+            sb.Append("P").Append(p).Append(": ").Append(GetVehicleName(VehicleSelection.GetIndexForPlayer(p)));
+        }
+        matchupSummaryText.fontSize = totalPlayers >= 3 ? 15 : 17;
+        matchupSummaryText.text = sb.ToString();
     }
 
     string GetVehicleName(int idx)
